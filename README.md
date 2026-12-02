@@ -18,14 +18,21 @@ For more information on zScan, please see [Continuous Mobile Application Securit
 
 These parameters are mandatory, unless a default value is available as described below.
 
-- **Endpoint**: Zimperium console base URL, e.g., `https://ziap.zimperium.com
+- **Endpoint**: Zimperium console base URL, e.g., `https://ziap.zimperium.com`
 - **Client ID** and **Client Secret**: API credentials that can be obtained from the console. You are required to use a [Bitrise Secret](https://devcenter.bitrise.io/en/builds/secrets.html) for the Client Secret part. We recommend using a [Bitrise Secret](https://devcenter.bitrise.io/en/builds/secrets.html) for the Client ID part as well.
-- **File Path**: the path to the binary, either absolute or relative to the current workspace
-- **Wait for Report**: if set to "true" (default), the script will wait for the assessment report to be complete. Otherwise, the script will exit after uploading the binary to zScan.  The assessment report can be obtained through the console.
-- **Report Format**: the format of the scan report, either 'json' (default) or 'sarif'
+- **File Path**: the path or wildcard pattern for one or more binaries, either absolute or relative to the current workspace. A pattern may match up to five files.
+- **Wait for Report**: if set to "true" (default), the step waits for the assessment and downloads reports. If "false", it exits after uploading the binary to zScan.
+- **Report Format**: `sarif` (default), `json`, `pdf`, a comma- or whitespace-separated combination, or `all`. For example, `sarif, pdf` downloads both formats from one assessment.
 - **Team Name**: name of the team to which this application belongs.  This is required only if submitting the application for the first time; values are ignored if the application already exists in the console and assigned to a team.  If not supplied, the application will be assigned to the 'Default' team.  **Note:** The API key must have additional permissions to be able to manage team assignment: `Common - Teams - Manage` and `zScan Apps - Manage`.
 
-At this time, there are no optional parameters that can be specified in the step configuration.
+## Optional configuration
+
+- **Fail on Scan Findings** (`fail_on_scan_findings`): when set to `true`, fail the step if findings meet the selected criteria. The step fetches the JSON report from the same assessment if JSON was not requested as an output.
+- **Scan Evaluation Mode** (`scan_evaluation_mode`): `any_finding` (default) or `unaccepted_finding_only`.
+- **Minimum Severity** (`minimum_severity`): `informational`, `low` (default), `medium`, `high`, or `critical`. Best Practices findings are excluded from gating.
+- **Retry and polling controls**: `retry_attempts` (1–10, default 3), `retry_delay_seconds` (0–60, default 5), `retry_backoff_factor` (1–5, default 2), `status_timeout_minutes` (1–360, default 45), `status_poll_interval_seconds` (5–300, default 30), `report_timeout_minutes` (1–180, default 20), and `report_poll_interval_seconds` (1–120, default 6). Transient API failures are retried; authentication and other non-transient errors fail without retrying.
+
+Each report is named after its application file with a `_zscan` suffix, for example `MyApp_zscan.sarif`. `ZSCAN_REPORT_PATH` retains the first report path for compatibility; `ZSCAN_REPORT_PATHS` contains all downloaded report paths, comma-separated.
 
 ## Usage
 
