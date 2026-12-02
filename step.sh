@@ -31,6 +31,7 @@ report_timeout_minutes=${report_timeout_minutes:-20}
 report_poll_interval_seconds=${report_poll_interval_seconds:-6}
 
 login_url="/api/auth/v1/api_keys/login"
+refresh_token_url="/api/auth/v1/api_keys/access"
 upload_url="/api/zdev-upload/public/v1/uploads/build"
 status_url="/api/zdev-app/public/v1/assessments/status?buildId="
 teams_url="/api/auth/public/v1/teams"
@@ -227,6 +228,62 @@ http_request() {
   fi
 }
 
+refresh_access_token() {
+  local refresh_payload new_access_token new_refresh_token
+  if [ -z "$refresh_token" ]; then
+    error "Token refresh response cannot be requested because no refresh token was provided."
+    return 1
+  fi
+
+  refresh_payload=$(jq -nc --arg token "$refresh_token" '{refreshToken:$token}')
+  http_request --request POST "${server_url}${refresh_token_url}" \
+    --header 'Content-Type: application/json' \
+    --data-binary "$refresh_payload"
+  if [ "$curl_status" -ne 0 ] || [ "$response_status" -lt 200 ] || [ "$response_status" -ge 300 ]; then
+    error "Token refresh request failed (HTTP ${response_status:-000})."
+    return 1
+  fi
+
+  new_access_token=$(printf '%s' "$response_body" | jq -r '.accessToken // empty')
+  if [ -z "$new_access_token" ]; then
+    error "Token refresh response did not contain an access token."
+    return 1
+  fi
+
+  new_refresh_token=$(printf '%s' "$response_body" | jq -r '.refreshToken // empty')
+  access_token=$new_access_token
+  [ -z "$new_refresh_token" ] || refresh_token=$new_refresh_token
+  AUTH_HEADER="Authorization: Bearer ${access_token}"
+}
+
+http_request_with_auth_refresh() {
+  local request_status request_curl_status request_body index
+  local -a request_arguments=("$@")
+
+  http_request "${request_arguments[@]}"
+  if [ "$response_status" != 401 ]; then
+    return 0
+  fi
+
+  request_status=$response_status
+  request_curl_status=$curl_status
+  request_body=$response_body
+  echo "Received HTTP 401; refreshing access token and retrying the request once."
+  if ! refresh_access_token; then
+    response_status=$request_status
+    curl_status=$request_curl_status
+    response_body=$request_body
+    return 0
+  fi
+
+  for index in "${!request_arguments[@]}"; do
+    case "${request_arguments[index]}" in
+      "Authorization: Bearer "*) request_arguments[index]=$AUTH_HEADER ;;
+    esac
+  done
+  http_request "${request_arguments[@]}"
+}
+
 is_retryable_status() {
   case "$1" in
     408|429|500|502|503|504) return 0 ;;
@@ -255,6 +312,7 @@ if [ "$curl_status" -ne 0 ] || [ "$response_status" -lt 200 ] || [ "$response_st
   exit 1
 fi
 access_token=$(printf '%s' "$response_body" | jq -r '.accessToken // empty')
+refresh_token=$(printf '%s' "$response_body" | jq -r '.refreshToken // empty')
 if [ -z "$access_token" ]; then
   error "Authentication response did not contain an access token."
   exit 1
@@ -281,12 +339,13 @@ successful_uploads=0
 fetch_teams_and_assign() {
   local app_id=$1 app_team_id=$2 team_id="" attempt
   if [ "$app_team_id" != "null" ] && [ -n "$app_team_id" ]; then
+    echo "Application is already assigned to team $app_team_id; leaving its assignment unchanged."
     return 0
   fi
 
   sleep "$status_poll_interval_seconds"
   for attempt in $(seq 1 "$retry_attempts"); do
-    http_request --request GET "${server_url}${teams_url}" --header "$AUTH_HEADER"
+    http_request_with_auth_refresh --request GET "${server_url}${teams_url}" --header "$AUTH_HEADER"
     if [ "$curl_status" -eq 0 ] && [ "$response_status" -ge 200 ] && [ "$response_status" -lt 300 ]; then
       team_id=$(printf '%s' "$response_body" | jq -r --arg name "$team_name" \
         '[.content[]? | select(.name == $name) | .id][0] // empty')
@@ -312,7 +371,7 @@ fetch_teams_and_assign() {
   fi
 
   for attempt in $(seq 1 "$retry_attempts"); do
-    http_request --request PUT "${server_url}${complete_upload_url}/${app_id}/upload" \
+    http_request_with_auth_refresh --request PUT "${server_url}${complete_upload_url}/${app_id}/upload" \
       --header "$AUTH_HEADER" \
       --header 'Content-Type: application/json' \
       --data-binary "$(jq -nc --arg team "$team_id" '{teamId:$team}')"
@@ -336,7 +395,7 @@ poll_assessment() {
   local poll_interval=$status_poll_interval_seconds
   sleep "$poll_interval"
   while [ "$elapsed" -lt "$status_timeout" ]; do
-    http_request --request GET "${server_url}${status_url}${build_id}" \
+    http_request_with_auth_refresh --request GET "${server_url}${status_url}${build_id}" \
       --header "$AUTH_HEADER" \
       --header 'Content-Type: application/json'
     if [ "$response_status" = 401 ] || [ "$response_status" = 403 ]; then
@@ -404,7 +463,7 @@ download_one_report() {
   sleep "$poll_interval"
   while [ "$elapsed" -lt "$report_timeout" ]; do
     if [ "$format" = pdf ]; then
-      http_request --request GET "$metadata_url" --header "$AUTH_HEADER"
+      http_request_with_auth_refresh --request GET "$metadata_url" --header "$AUTH_HEADER"
       if [ "$response_status" = 401 ] || [ "$response_status" = 403 ]; then
         error "PDF report metadata request failed authentication (HTTP $response_status)."
         return 1
@@ -429,7 +488,7 @@ download_one_report() {
         curl_status=0
       fi
     else
-      http_request --output "$partial_file" --request GET \
+      http_request_with_auth_refresh --output "$partial_file" --request GET \
         "${server_url}${download_assessment_url}/${assessment_id}/${format}" \
         --header "$AUTH_HEADER"
     fi
@@ -531,7 +590,7 @@ process_upload() {
   local input_file=$1 upload_json=$2 build_id app_id team_id attempt assessment_id
   local upload_succeeded=false
   for attempt in $(seq 1 "$retry_attempts"); do
-    http_request --request POST \
+    http_request_with_auth_refresh --request POST \
       --header "$AUTH_HEADER" \
       -F "buildFile=@${input_file}" \
       -F "notifyUploader=false" \

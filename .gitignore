@@ -1,2 +1,8 @@
+# Ignore Visual Studio Code settings folder
 .vscode
+
+# Ignore macOS system files
 .DS_Store
+
+# Ignore temporary files and folders
+_tmp

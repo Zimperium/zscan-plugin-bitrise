@@ -30,13 +30,35 @@ These parameters are mandatory, unless a default value is available as described
 - **Fail on Scan Findings** (`fail_on_scan_findings`): when set to `true`, fail the step if findings meet the selected criteria. The step fetches the JSON report from the same assessment if JSON was not requested as an output.
 - **Scan Evaluation Mode** (`scan_evaluation_mode`): `any_finding` (default) or `unaccepted_finding_only`.
 - **Minimum Severity** (`minimum_severity`): `informational`, `low` (default), `medium`, `high`, or `critical`. Best Practices findings are excluded from gating.
-- **Retry and polling controls**: `retry_attempts` (1–10, default 3), `retry_delay_seconds` (0–60, default 5), `retry_backoff_factor` (1–5, default 2), `status_timeout_minutes` (1–360, default 45), `status_poll_interval_seconds` (5–300, default 30), `report_timeout_minutes` (1–180, default 20), and `report_poll_interval_seconds` (1–120, default 6). Transient API failures are retried; authentication and other non-transient errors fail without retrying.
+- **Retry and polling controls**: `retry_attempts` (1–10, default 3), `retry_delay_seconds` (0–60, default 5), `retry_backoff_factor` (1–5, default 2), `status_timeout_minutes` (1–360, default 45), `status_poll_interval_seconds` (5–300, default 30), `report_timeout_minutes` (1–180, default 20), and `report_poll_interval_seconds` (1–120, default 6). Transient API failures are retried according to these settings. For authenticated API requests, an HTTP 401 triggers a one-time access-token refresh and request retry; if refresh fails or the retry is unauthorized, the request follows its normal error handling.
 
 Each report is named after its application file with a `_zscan` suffix, for example `MyApp_zscan.sarif`. `ZSCAN_REPORT_PATH` retains the first report path for compatibility; `ZSCAN_REPORT_PATHS` contains all downloaded report paths, comma-separated.
 
 ## Usage
 
 Please refer to the Bitrise.io [documentation](https://devcenter.bitrise.io/en/steps-and-workflows/introduction-to-steps/adding-steps-to-a-workflow.html) for details on adding steps to a workflow.  This step can found in the Bitrise [Step Library](https://github.com/bitrise-io/bitrise-steplib).
+
+## Testing locally
+
+The `test` workflow in `bitrise.yml` uploads an APK to the zScan endpoint configured in that workflow and waits for a JSON report. It performs a real scan, so only run it with an APK and credentials intended for that environment.
+
+Set these variables in your shell before running the workflow:
+
+- `ZSCAN_TEST_APK`: path to an APK to upload.
+- `ZSCAN_CLIENT_ID`: zScan API client ID.
+- `ZSCAN_CLIENT_SECRET`: zScan API client secret.
+
+The checked-in [`bitrise.test.env.yml`](./bitrise.test.env.yml) inventory maps those variables to the test workflow inputs and provides editable, non-sensitive defaults for the endpoint, report format, team, and scan-finding options. It contains no credentials. For example:
+
+```bash
+export ZSCAN_TEST_APK="/path/to/test.apk"
+export ZSCAN_CLIENT_ID="your-client-id"
+read -s ZSCAN_CLIENT_SECRET
+export ZSCAN_CLIENT_SECRET
+bitrise run test --inventory bitrise.test.env.yml --secret-filtering
+```
+
+Enter the client secret at the hidden prompt. Do not put credentials in the inventory file or commit them. First run `bitrise run audit-this-step` to validate the step definition without uploading an APK.
 
 ## License
 

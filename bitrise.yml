@@ -30,10 +30,15 @@ workflows:
         run_if: "true"
         inputs:
           - file_path: $ZSCAN_TEST_APK_PATH
-          - report_format: json
+          - report_format: $ZSCAN_TEST_REPORT_FORMAT
+          - wait_for_report: $ZSCAN_TEST_WAIT_FOR_REPORT
           - client_id: $ZSCAN_TEST_CLIENT_ID
           - client_secret: $ZSCAN_TEST_SECRET
-          - endpoint: https://zc202.zimperium.com
+          - endpoint: $ZSCAN_TEST_ENDPOINT
+          - team_name: $ZSCAN_TEST_TEAM_NAME
+          - fail_on_scan_findings: $ZSCAN_TEST_FAIL_ON_SCAN_FINDINGS
+          - scan_evaluation_mode: $ZSCAN_TEST_SCAN_EVALUATION_MODE
+          - minimum_severity: $ZSCAN_TEST_MINIMUM_SEVERITY
     - script:
         inputs:
         - content: |
