@@ -118,18 +118,15 @@ inputs:
         - "true"
         - "false"
 
-  - report_format: "json"
+  - report_format: "sarif"
     opts:
       title: "Report Format"
       summary: Format for the assessment report.
       description: |
-        Specifies the format for the assessment report. For more information on SARIF, 
-        please see [OASIS Open](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html).
+        One or more formats: sarif, json, pdf, comma- or whitespace-separated formats, or all.
+        For more information on SARIF, see [OASIS Open](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html).
       is_expand: true
       is_required: false
-      value_options: 
-        - "json" 
-        - "sarif"
 
   - team_name: Default
     opts:
@@ -141,10 +138,109 @@ inputs:
       is_expand: true
       is_required: false
 
+  - fail_on_scan_findings: "false"
+    opts:
+      title: "Fail on Scan Findings"
+      summary: Fail the step when findings meet the configured criteria.
+      description: |
+        When enabled, findings are evaluated using the JSON report from this assessment. The JSON report is fetched automatically when it is not among the requested report formats.
+      is_expand: true
+      is_required: false
+      value_options:
+        - "true"
+        - "false"
+
+  - scan_evaluation_mode: any_finding
+    opts:
+      title: "Scan Evaluation Mode"
+      summary: Choose whether any finding or only unaccepted findings can fail the step.
+      description: "Supported values: any_finding and unaccepted_finding_only."
+      is_expand: true
+      is_required: false
+      value_options:
+        - any_finding
+        - unaccepted_finding_only
+
+  - minimum_severity: low
+    opts:
+      title: "Minimum Severity"
+      summary: Lowest finding severity that can fail the step.
+      description: "Supported values: informational, low, medium, high, and critical. Best Practices findings are excluded."
+      is_expand: true
+      is_required: false
+      value_options:
+        - informational
+        - low
+        - medium
+        - high
+        - critical
+
+  - retry_attempts: "3"
+    opts:
+      title: "Retry Attempts"
+      summary: Maximum retry attempts for transient API failures.
+      description: "A whole number from 1 to 10."
+      is_expand: true
+      is_required: false
+
+  - retry_delay_seconds: "5"
+    opts:
+      title: "Retry Delay"
+      summary: Initial delay between retries.
+      description: "A whole number from 0 to 60 seconds."
+      is_expand: true
+      is_required: false
+
+  - retry_backoff_factor: "2"
+    opts:
+      title: "Retry Backoff Factor"
+      summary: Exponential multiplier applied to retry delays.
+      description: "A number from 1 to 5."
+      is_expand: true
+      is_required: false
+
+  - status_timeout_minutes: "45"
+    opts:
+      title: "Status Timeout"
+      summary: Maximum time to wait for zScan analysis.
+      description: "A whole number from 1 to 360 minutes."
+      is_expand: true
+      is_required: false
+
+  - status_poll_interval_seconds: "30"
+    opts:
+      title: "Status Poll Interval"
+      summary: Time between assessment status checks.
+      description: "A whole number from 5 to 300 seconds."
+      is_expand: true
+      is_required: false
+
+  - report_timeout_minutes: "20"
+    opts:
+      title: "Report Timeout"
+      summary: Maximum time to wait for each report to become available.
+      description: "A whole number from 1 to 180 minutes."
+      is_expand: true
+      is_required: false
+
+  - report_poll_interval_seconds: "6"
+    opts:
+      title: "Report Poll Interval"
+      summary: Time between report download attempts.
+      description: "A whole number from 1 to 120 seconds."
+      is_expand: true
+      is_required: false
+
 outputs:
   - ZSCAN_REPORT_PATH:
     opts:
-      title: "Path to the assessment report"
-      summary: Local path to the downloaded assessment report.
+      title: "Path to the first assessment report"
+      summary: Local path to the first downloaded assessment report.
       description: |
-        Assessment report will be provided in the specified format. 
+        For compatibility, this output contains the first report path. Use ZSCAN_REPORT_PATHS for all downloaded reports.
+  - ZSCAN_REPORT_PATHS:
+    opts:
+      title: "Paths to assessment reports"
+      summary: Comma-separated local paths to downloaded reports.
+      description: |
+        Paths to all requested reports, including reports for each matched application file.
